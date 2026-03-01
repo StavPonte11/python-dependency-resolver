@@ -7,6 +7,10 @@ plugins {
 group = "com.depresolveridea"
 version = "1.0.0"
 
+kotlin {
+    jvmToolchain(17)
+}
+
 repositories {
     mavenCentral()
     intellijPlatform {
@@ -16,40 +20,23 @@ repositories {
 
 intellijPlatform {
     pluginConfiguration {
-        id = "com.depresolveridea.depresolveridea"
+        id = "com.depresolveridea"
         name = "Dep Resolver"
         version = "1.0.0"
-        description = """
-            Resolves Python dependencies to the most advanced compatible versions.
-            Right-click any requirements.txt or pyproject.toml to resolve dependencies.
-        """.trimIndent()
-        changeNotes = "Initial release."
         ideaVersion {
-            sinceBuild = "233"   // PyCharm 2023.3+
+            sinceBuild = "233"
         }
-    }
-    signing {
-        // Set via environment variables for CI:
-        // CERTIFICATE_CHAIN, PRIVATE_KEY, PRIVATE_KEY_PASSWORD
-        certificateChainFile = file("certs/chain.crt").takeIf { it.exists() }
-        privateKeyFile = file("certs/private.pem").takeIf { it.exists() }
-        password = System.getenv("PRIVATE_KEY_PASSWORD") ?: ""
-    }
-    publishing {
-        token = System.getenv("PUBLISH_TOKEN") ?: ""
+        description = "Resolve Python dependencies from requirements.txt or pyproject.toml"
+        vendor {
+            name = "dep-resolver contributors"
+        }
     }
 }
 
 dependencies {
     intellijPlatform {
-        // Target PyCharm Professional (or Community)
-        pycharmprofessional("2024.1")
-        // For Community: pycharmcommunity("2024.1")
-        instrumentationTools()
+        create("PC", "2023.3")
+        bundledPlugin("com.intellij.modules.python")
     }
     implementation("com.google.code.gson:gson:2.10.1")
-}
-
-kotlin {
-    jvmToolchain(17)
 }

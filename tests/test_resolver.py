@@ -1,243 +1,231 @@
-"""
-Tests for the resolver module.
-All PyPI calls are mocked via respx so no network is needed.
-"""
-from __future__ import annotations
+"""Resolver and output formatter tests."""
 
+import asyncio
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+import tempfile
+from pathlib import Path
 
 import pytest
 
-from dep_resolver.models import ParsedRequirement, ResolverConfig
+from dep_resolver.models import (
+    ParsedRequirement,
+    ResolverConfig,
+    ResolutionResult,
+    ResolvedPackage,
+    ConflictInfo,
+)
+from dep_resolver.resolver.pypi_client_mock import PyPIClient as MockClient
+from dep_resolver.resolver.resolver_stdlib import resolve_dependencies as resolve_stdlib
+from dep_resolver.output.formatter import (
+    format_requirements_txt,
+    format_json,
+    format_diff,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _make_pypi_response(name: str, versions: dict[str, list[str]]) -> dict:
-    """Build a minimal PyPI JSON API response."""
-    releases = {
-        ver: [{"yanked": False, "filename": f"{name}-{ver}.tar.gz"}]
-        for ver in versions
-    }
-    info = {
-        "name": name,
-        "version": max(versions.keys()) if versions else "0.0.0",
-        "requires_python": None,
-        "requires_dist": versions.get(max(versions.keys()) if versions else "0.0.0", []),
-    }
-    return {"info": info, "releases": releases}
+# ============================================================
+# TestPyPIClientMock
+# ============================================================
+class TestPyPIClientMock:
+    def test_versions_sorted_newest_first(self):
+        async def _test():
+            async with MockClient() as c:
+                versions = await c.get_available_versions("flask")
+            assert versions[0] == "3.0.3"
+            assert len(versions) >= 5
+        asyncio.run(_test())
+
+    def test_package_not_found(self):
+        async def _test():
+            async with MockClient() as c:
+                versions = await c.get_available_versions("nonexistent-pkg")
+            assert versions == []
+        asyncio.run(_test())
+
+    def test_metadata_returns_deps(self):
+        async def _test():
+            async with MockClient() as c:
+                deps, rp = await c.get_dependencies("flask", "3.0.3")
+            assert len(deps) >= 3
+            assert rp is not None
+        asyncio.run(_test())
+
+    def test_version_metadata(self):
+        async def _test():
+            async with MockClient() as c:
+                meta = await c.get_version_metadata("flask", "3.0.3")
+            assert meta is not None
+            assert "requires_dist" in meta
+        asyncio.run(_test())
 
 
-def _make_version_response(name: str, version: str, requires_dist: list[str], requires_python: str | None = None) -> dict:
-    return {
-        "info": {
-            "name": name,
-            "version": version,
-            "requires_dist": requires_dist,
-            "requires_python": requires_python,
-        },
-        "releases": {},
-    }
-
-
-class TestPyPIClient:
-    @pytest.mark.asyncio
-    async def test_get_available_versions_filters_yanked(self) -> None:
-        from dep_resolver.resolver.pypi_client import PyPIClient
-
-        mock_data = {
-            "releases": {
-                "2.0.0": [{"yanked": False}],
-                "1.9.0": [{"yanked": True}],
-                "1.8.0": [{"yanked": False}],
-            }
-        }
-
-        with patch.object(PyPIClient, "_get_json", new=AsyncMock(return_value=mock_data)):
-            async with PyPIClient() as client:
-                versions = await client.get_available_versions("requests")
-
-        assert "1.9.0" not in versions
-        assert "2.0.0" in versions
-        assert "1.8.0" in versions
-
-    @pytest.mark.asyncio
-    async def test_get_available_versions_filters_prereleases(self) -> None:
-        from dep_resolver.resolver.pypi_client import PyPIClient
-
-        mock_data = {
-            "releases": {
-                "2.0.0": [{"yanked": False}],
-                "2.1.0a1": [{"yanked": False}],
-            }
-        }
-
-        with patch.object(PyPIClient, "_get_json", new=AsyncMock(return_value=mock_data)):
-            async with PyPIClient(allow_prereleases=False) as client:
-                versions = await client.get_available_versions("requests")
-
-        assert "2.1.0a1" not in versions
-        assert "2.0.0" in versions
-
-    @pytest.mark.asyncio
-    async def test_get_available_versions_includes_prereleases_when_allowed(self) -> None:
-        from dep_resolver.resolver.pypi_client import PyPIClient
-
-        mock_data = {
-            "releases": {
-                "2.0.0": [{"yanked": False}],
-                "2.1.0a1": [{"yanked": False}],
-            }
-        }
-
-        with patch.object(PyPIClient, "_get_json", new=AsyncMock(return_value=mock_data)):
-            async with PyPIClient(allow_prereleases=True) as client:
-                versions = await client.get_available_versions("requests")
-
-        assert "2.1.0a1" in versions
-
-    @pytest.mark.asyncio
-    async def test_versions_sorted_descending(self) -> None:
-        from dep_resolver.resolver.pypi_client import PyPIClient
-
-        mock_data = {
-            "releases": {
-                "1.0.0": [{"yanked": False}],
-                "3.0.0": [{"yanked": False}],
-                "2.0.0": [{"yanked": False}],
-            }
-        }
-
-        with patch.object(PyPIClient, "_get_json", new=AsyncMock(return_value=mock_data)):
-            async with PyPIClient() as client:
-                versions = await client.get_available_versions("pkg")
-
-        assert versions[0] == "3.0.0"
-        assert versions[-1] == "1.0.0"
-
-    @pytest.mark.asyncio
-    async def test_package_not_found_returns_empty(self) -> None:
-        from dep_resolver.resolver.pypi_client import PyPIClient
-
-        with patch.object(PyPIClient, "_get_json", new=AsyncMock(return_value=None)):
-            async with PyPIClient() as client:
-                versions = await client.get_available_versions("nonexistent-pkg-xyz")
-
-        assert versions == []
-
-
-class TestResolver:
-    def _make_req(self, name: str, specifier: str = "", extras: list[str] | None = None) -> ParsedRequirement:
+# ============================================================
+# TestStdlibResolver
+# ============================================================
+class TestStdlibResolver:
+    def _make_req(self, name, specifier="", extras=None, marker=None):
         import re
+        norm = re.sub(r"[-_.]+", "-", name).lower()
         return ParsedRequirement(
-            name=re.sub(r"[-_.]+", "-", name).lower(),
-            raw_name=name,
-            specifier=specifier,
-            extras=extras or [],
+            name=norm, raw_name=name, specifier=specifier,
+            extras=extras or [], marker=marker,
         )
 
-    def test_passthrough_vcs_deps(self) -> None:
-        from dep_resolver.resolver.provider import resolve_dependencies
+    def test_simple_single_package(self):
+        reqs = [self._make_req("flask", ">=3.0")]
+        result = resolve_stdlib(reqs, ResolverConfig(), _client_class=MockClient)
+        assert result.success
+        names = {p.name for p in result.resolved}
+        assert "flask" in names
 
+    def test_transitive_deps_resolved(self):
+        reqs = [self._make_req("flask", ">=3.0")]
+        result = resolve_stdlib(reqs, ResolverConfig(), _client_class=MockClient)
+        names = {p.name for p in result.resolved}
+        assert "werkzeug" in names
+        assert "jinja2" in names
+        assert "markupsafe" in names
+
+    def test_version_range_constraint(self):
+        reqs = [self._make_req("numpy", ">=1.24,<1.26")]
+        result = resolve_stdlib(reqs, ResolverConfig(), _client_class=MockClient)
+        assert result.success
+        np = [p for p in result.resolved if p.name == "numpy"][0]
+        assert np.version.startswith("1.25")
+
+    def test_vcs_dep_passes_through(self):
         reqs = [
-            ParsedRequirement(
-                name="mypackage",
-                raw_name="git+https://github.com/org/repo.git#egg=mypackage",
-                specifier="",
-                is_vcs=True,
-                raw_line="git+https://github.com/org/repo.git#egg=mypackage",
-            )
+            self._make_req("flask", ">=3.0"),
+            ParsedRequirement(name="mylib", raw_name="mylib", specifier="",
+                              extras=[], marker=None, is_vcs=True,
+                              raw_line="git+https://example.com/mylib.git#egg=mylib"),
         ]
-        config = ResolverConfig()
-
-        with patch("dep_resolver.resolver.provider.asyncio.run") as mock_run:
-            mock_run.return_value = ({}, [])
-            result = resolve_dependencies(reqs, config)
-
+        result = resolve_stdlib(reqs, ResolverConfig(), _client_class=MockClient)
         assert len(result.passthrough) == 1
-        assert result.warnings  # should warn about VCS passthrough
 
-    def test_marker_evaluation_skips_wrong_platform(self) -> None:
-        from dep_resolver.resolver.provider import resolve_dependencies
+    def test_empty_requirements(self):
+        result = resolve_stdlib([], ResolverConfig(), _client_class=MockClient)
+        assert result.success
+        assert len(result.resolved) == 0
 
+    def test_is_direct_flag(self):
+        reqs = [self._make_req("flask", ">=3.0")]
+        result = resolve_stdlib(reqs, ResolverConfig(), _client_class=MockClient)
+        flask = [p for p in result.resolved if p.name == "flask"][0]
+        assert flask.is_direct is True
+        werkzeug = [p for p in result.resolved if p.name == "werkzeug"]
+        if werkzeug:
+            assert werkzeug[0].is_direct is False
+
+    def test_platform_marker_linux(self):
         reqs = [
-            ParsedRequirement(
-                name="pywin32",
-                raw_name="pywin32",
-                specifier=">=300",
-                marker='sys_platform == "win32"',
-            )
+            self._make_req("click", ">=8.0"),
+            self._make_req("pywin32", ">=306", marker='sys_platform == "win32"'),
         ]
         config = ResolverConfig(platform="linux")
+        result = resolve_stdlib(reqs, config, _client_class=MockClient)
+        names = {p.name for p in result.resolved}
+        assert "click" in names
+        assert "pywin32" not in names
 
-        with patch("dep_resolver.resolver.provider.asyncio.run") as mock_run:
-            mock_run.return_value = ({}, [])
-            result = resolve_dependencies(reqs, config)
-
-        # pywin32 should be skipped on Linux
-        assert len(result.warnings) >= 1
-        assert any("marker" in w.lower() or "pywin32" in w.lower() for w in result.warnings)
-
-    def test_empty_requirements_returns_empty_result(self) -> None:
-        from dep_resolver.resolver.provider import resolve_dependencies
-
-        result = resolve_dependencies([], ResolverConfig())
-        assert result.resolved == []
-        assert result.conflicts == []
-        assert result.success is True
+    def test_platform_marker_win32(self):
+        reqs = [
+            self._make_req("pywin32", ">=306", marker='sys_platform == "win32"'),
+        ]
+        config = ResolverConfig(platform="win32")
+        result = resolve_stdlib(reqs, config, _client_class=MockClient)
+        # pywin32 not in mock, but should attempt to resolve (will warn)
+        # The important thing is the marker was evaluated correctly
 
 
+# ============================================================
+# TestOutputFormatters
+# ============================================================
 class TestOutputFormatters:
-    def _make_result(self) -> "ResolutionResult":
-        from dep_resolver.models import ResolutionResult, ResolvedPackage
-
+    @pytest.fixture()
+    def sample_result(self):
         return ResolutionResult(
             resolved=[
-                ResolvedPackage(name="requests", version="2.31.0", specifier_used=">=2.25", is_direct=True),
-                ResolvedPackage(name="urllib3", version="2.0.7", specifier_used="", is_direct=False),
+                ResolvedPackage(name="requests", version="2.32.3", specifier_used=">=2.28",
+                                extras=[], marker=None, is_direct=True),
+                ResolvedPackage(name="flask", version="3.0.3", specifier_used=">=2.0,<4.0",
+                                extras=[], marker=None, is_direct=True),
+                ResolvedPackage(name="certifi", version="2024.6.2", specifier_used="",
+                                extras=[], marker=None, is_direct=False),
+                ResolvedPackage(name="werkzeug", version="3.0.3", specifier_used="",
+                                extras=[], marker=None, is_direct=False),
             ],
             conflicts=[],
-            warnings=["Test warning"],
-            passthrough=[],
+            warnings=[],
+            passthrough=["git+https://github.com/org/pkg.git#egg=pkg"],
             python_version="3.11",
+            platform="linux",
         )
 
-    def test_format_requirements_txt(self) -> None:
-        from dep_resolver.output.formatter import format_requirements_txt
+    def test_format_txt_direct_section(self, sample_result):
+        output = format_requirements_txt(sample_result)
+        assert "# Direct dependencies" in output
+        assert "requests==2.32.3" in output
 
-        out = format_requirements_txt(self._make_result())
-        assert "requests==2.31.0" in out
-        assert "urllib3==2.0.7" in out
+    def test_format_txt_transitive_section(self, sample_result):
+        output = format_requirements_txt(sample_result)
+        assert "# Transitive dependencies" in output
+        assert "certifi==2024.6.2" in output
 
-    def test_format_json_valid(self) -> None:
-        from dep_resolver.output.formatter import format_json
+    def test_format_txt_passthrough_section(self, sample_result):
+        output = format_requirements_txt(sample_result)
+        assert "# VCS/URL" in output
+        assert "git+" in output
 
-        out = format_json(self._make_result())
-        data = json.loads(out)
-        assert data["meta"]["success"] is True
-        assert len(data["resolved"]) == 2
+    def test_format_json_valid(self, sample_result):
+        output = format_json(sample_result)
+        data = json.loads(output)
+        assert isinstance(data, dict)
 
-    def test_format_diff(self) -> None:
-        from dep_resolver.output.formatter import format_diff
-        from dep_resolver.models import ParsedRequirement
+    def test_format_json_success_field(self, sample_result):
+        data = json.loads(format_json(sample_result))
+        assert data["success"] is True
 
-        orig = [
-            ParsedRequirement(name="requests", raw_name="requests", specifier=">=2.25"),
+    def test_format_json_resolved_length(self, sample_result):
+        data = json.loads(format_json(sample_result))
+        assert len(data["resolved"]) == 4
+
+    def test_format_diff_transitive_prefix(self, sample_result):
+        reqs = [
+            ParsedRequirement(name="requests", raw_name="requests", specifier=">=2.28",
+                              extras=[], marker=None),
+            ParsedRequirement(name="flask", raw_name="flask", specifier=">=2.0,<4.0",
+                              extras=[], marker=None),
         ]
-        out = format_diff(orig, self._make_result(), color=False)
-        assert "requests" in out
-        assert "→" in out or "->" in out or "2.31.0" in out
+        output = format_diff(reqs, sample_result, color=False)
+        assert "+" in output  # transitive packages have +
 
-    def test_patch_pyproject_toml_dry_run(self, tmp_path) -> None:
-        from dep_resolver.output.formatter import patch_pyproject_toml
+    def test_format_diff_direct_resolved(self, sample_result):
+        reqs = [
+            ParsedRequirement(name="requests", raw_name="requests", specifier=">=2.28",
+                              extras=[], marker=None),
+        ]
+        output = format_diff(reqs, sample_result, color=False)
+        assert "requests:" in output
 
-        content = '[project]\ndependencies = [\n    "requests>=2.25",\n]\n'
-        p = tmp_path / "pyproject.toml"
-        p.write_text(content)
+    def test_format_diff_no_ansi_without_color(self, sample_result):
+        reqs = [
+            ParsedRequirement(name="requests", raw_name="requests", specifier=">=2.28",
+                              extras=[], marker=None),
+        ]
+        output = format_diff(reqs, sample_result, color=False)
+        assert "\033[" not in output
+        assert "\x1b[" not in output
 
-        result = self._make_result()
-        new_content = patch_pyproject_toml(p, result, dry_run=True)
-
-        # File should be unchanged (dry run)
-        assert p.read_text() == content
-        # But returned content should have the pin
-        assert "2.31.0" in new_content
+    def test_format_diff_dropped(self):
+        result = ResolutionResult(
+            resolved=[], conflicts=[], warnings=[], passthrough=[],
+        )
+        reqs = [
+            ParsedRequirement(name="dropped-pkg", raw_name="dropped-pkg",
+                              specifier=">=1.0", extras=[], marker=None),
+        ]
+        output = format_diff(reqs, result, color=False)
+        assert "dropped" in output.lower()

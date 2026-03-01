@@ -1,93 +1,44 @@
-# PyCharm Integration Guide — dep-resolver
+# PyCharm Setup Guide for dep-resolver
 
-This guide covers all three integration levels.
+## Level 1: External Tool
 
----
+### Installation
 
-## Prerequisites
+1. Install dep-resolver: `pip install dep-resolver`
+2. Import the External Tools configuration:
+   - **PyCharm** → **Settings** → **Tools** → **External Tools**
+   - Click the gear icon → **Import** → select `pycharm/DepResolver.xml`
+3. The tools appear under **Tools** → **External Tools** → **Dep Resolver**
 
-Install dep-resolver (choose one):
+### Usage
 
-```bash
-# Via pipx (recommended — isolated, available globally)
-pipx install dep-resolver
+- Right-click any `requirements.txt` or `pyproject.toml` → **External Tools** → pick a variant
+- Or: **Tools** menu → **External Tools** → **Dep Resolver**
 
-# Via pip
-pip install dep-resolver
+### Available Tools
 
-# From source
-cd dep-resolver
-pip install -e ".[mcp]"
-```
-
-Verify installation:
-```bash
-dep-resolver --version
-```
-
----
-
-## Level 1 — External Tool (Zero Plugin Code)
-
-Fastest way to get started. No plugin installation needed.
-
-### Option A: Import the XML config
-
-1. Copy `pycharm/DepResolver.xml` to:
-   - **macOS/Linux**: `~/.config/JetBrains/PyCharm<version>/tools/`
-   - **Windows**: `%APPDATA%\JetBrains\PyCharm<version>\tools\`
-2. Restart PyCharm
-3. Open any `requirements.txt` or `pyproject.toml`
-4. Right-click in editor → **External Tools → DepResolver → Resolve (JSON)**
-
-### Option B: Manual setup
-
-Go to **Settings → Tools → External Tools → +**
-
-| Field | Value |
-|-------|-------|
-| Name | Resolve Dependencies |
-| Program | `dep-resolver` |
-| Arguments | `resolve $FilePath$ --format diff` |
-| Working directory | `$ProjectFileDir$` |
-
-Tick **Open console for tool output**.
-
-### Setting keyboard shortcuts
-
-**Settings → Keymap → External Tools → DepResolver → Resolve (JSON)** → double-click → Add Keyboard Shortcut.
-
-Suggested: `Ctrl+Alt+Shift+R` (Cmd+Alt+Shift+R on Mac).
-
-### Available External Tool variants
-
-| Tool Name | What it does |
-|-----------|-------------|
-| Resolve (JSON) | Full resolution with metadata, shown in Run window |
-| Resolve → requirements.txt | Saves pinned `requirements.pinned.txt` next to input |
-| Resolve (Diff) | Shows what changed from original to resolved |
-| Resolve + Update pyproject.toml | Patches pyproject.toml in-place |
-| Resolve (include pre-releases) | Includes alpha/beta/rc candidates |
-| Clear dep-resolver cache | Wipes the local PyPI metadata cache |
+| Tool | Description |
+|---|---|
+| Resolve (Diff) | Show what would change |
+| Resolve (txt) | Generate `requirements.lock.txt` |
+| Resolve (JSON) | JSON output in console |
+| Resolve + Update In-Place | Patch `pyproject.toml` with pins |
+| Resolve (Pre-releases) | Include pre-release versions |
+| Cache Clear | Clear the disk cache |
 
 ---
 
-## Level 2 — MCP Server (Claude AI Integration)
+## Level 2: MCP Server (for AI assistants)
 
-This makes dep-resolver available as a tool when you use Claude in PyCharm or Claude Desktop.
+### Setup
 
-### Install with MCP support
+1. Install with MCP support: `pip install "dep-resolver[mcp]"`
+2. Add to your MCP configuration:
 
-```bash
-pipx install "dep-resolver[mcp]"
-# or
-pip install "dep-resolver[mcp]"
-```
-
-### Configure Claude Desktop
-
-Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
-or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):
+**Claude Desktop** (`claude_desktop_config.json`):
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+- Linux: `~/.config/Claude/claude_desktop_config.json`
 
 ```json
 {
@@ -100,115 +51,59 @@ or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):
 }
 ```
 
-Restart Claude Desktop. You can now say:
-- *"Resolve the dependencies in /path/to/pyproject.toml"*
-- *"What versions of requests are available?"*
-- *"Why do flask and werkzeug conflict in my requirements.txt?"*
+**PyCharm AI Assistant**: Copy `pycharm/mcp_config.json` to your project root.
 
-### Configure PyCharm MCP (if your IDE version supports it)
+### Available MCP Tools
 
-Copy `pycharm/mcp_config.json` and follow your IDE's MCP configuration docs.
-
-### Available MCP tools
-
-| Tool | Description |
-|------|-------------|
-| `resolve_dependencies` | Full resolution from file path or inline content |
-| `check_package_versions` | List available versions for any package |
-| `explain_conflict` | Diagnose why a set of constraints conflicts |
-| `clear_cache` | Clear the local PyPI metadata cache |
+- `resolve_dependencies` — Resolve a file or inline content
+- `check_package_versions` — Query available versions
+- `explain_conflict` — Get human-readable conflict explanation
+- `clear_cache` — Clear the disk cache
 
 ---
 
-## Level 3 — PyCharm Plugin (Most Integrated)
+## Level 3: Kotlin Plugin
 
-Full IDE integration with diff view, settings panel, and automatic file watching.
-
-### Build the plugin
-
-Requirements: JDK 17+, Gradle
+### Building
 
 ```bash
-cd plugin
+cd plugin/
 ./gradlew buildPlugin
-# Output: plugin/build/distributions/dep-resolver-plugin-1.0.0.zip
 ```
 
-### Install in PyCharm
+The plugin ZIP will be in `plugin/build/distributions/`.
 
-**Settings → Plugins → gear icon → Install Plugin from Disk** → select the `.zip`
+### Installing
 
-Or install from JetBrains Marketplace (once published):
-**Settings → Plugins → Marketplace → search "Dep Resolver"**
+1. **PyCharm** → **Settings** → **Plugins** → gear icon → **Install Plugin from Disk...**
+2. Select the ZIP file
+3. Restart PyCharm
 
-### Configure the plugin
+### Configuration
 
-**Settings → Tools → Dep Resolver**
+**Settings** → **Tools** → **Dep Resolver**:
+- **Executable path**: Path to `dep-resolver` (default: searches PATH)
+- **Index URL**: PyPI index URL
+- **Python version**: Target Python version
+- **Include groups**: Comma-separated group names
 
-| Setting | Description |
-|---------|-------------|
-| Resolver executable | Path to `dep-resolver` binary |
-| Primary index URL | PyPI or private Artifactory/devpi URL |
-| Extra index URLs | Space-separated additional index URLs |
-| Target Python version | e.g. `3.11`; blank = auto-detect from project |
-| Include groups | Comma-separated Poetry/optional-dep groups |
-| Allow pre-releases | Include alpha/beta/rc versions |
-| Update pyproject.toml in-place | Auto-patch after resolution |
-| Show diff after resolution | Open result dialog |
+### Usage
 
-### Using the plugin
-
-1. **Right-click** any `requirements.txt` or `pyproject.toml` in the Project panel
-2. Select **Resolve Dependencies**
-3. A background task runs the resolver
-4. Results appear in a diff panel showing original constraints → pinned versions
-5. Conflicts are shown in a red dialog with explanations
-
-### Keyboard shortcut
-
-`Ctrl+Alt+Shift+R` (configurable via Settings → Keymap → Plug-ins → DepResolver)
-
----
-
-## Private PyPI / Artifactory
-
-For all three integration levels, private indexes are supported:
-
-```bash
-# CLI
-dep-resolver resolve requirements.txt \
-  --index-url https://my.artifactory.com/artifactory/api/pypi/pypi-local/simple \
-  --extra-index-url https://pypi.org
-
-# Or set environment variables
-export DEP_RESOLVER_INDEX_URL=https://my.artifactory.com/...
-dep-resolver resolve requirements.txt
-```
-
-For Artifactory with authentication:
-```bash
-dep-resolver resolve requirements.txt \
-  --index-url https://user:token@my.artifactory.com/api/pypi/pypi-local/simple
-```
+- Right-click `requirements.txt` or `pyproject.toml` → **Resolve Dependencies**
+- Or use keyboard shortcut: `Ctrl+Alt+Shift+R`
+- Or: **Tools** menu → **Resolve Dependencies**
 
 ---
 
 ## Troubleshooting
 
-**`dep-resolver: command not found`**
-Run `which dep-resolver` (or `where dep-resolver` on Windows). If missing, install via `pipx install dep-resolver` and ensure pipx's bin dir is in PATH.
+**"dep-resolver not found"**
+- Ensure it's installed in the active Python environment
+- Set the full path in plugin settings (e.g., `/path/to/venv/bin/dep-resolver`)
 
-**`Resolution error: Package 'X' not found`**
-The package may be on a private index. Add `--index-url` or `--extra-index-url`.
+**"No module named 'mcp'"**
+- Install with: `pip install "dep-resolver[mcp]"`
 
-**Slow resolution**
-First run fetches metadata from PyPI; subsequent runs use the cache. Run `dep-resolver cache info` to see cache size. Use `--no-cache` only for debugging.
-
-**Conflicts in transitive deps**
-Run with `--format diff` to see the full conflict graph. Consider:
-- Loosening constraints on the conflicting package
-- Running with `--pre` to check if a pre-release resolves it
-- Using `dep-resolver-mcp` → `explain_conflict` for AI-assisted analysis
-
-**Plugin won't build**
-Ensure JDK 17 is set: `./gradlew -version` should show Java 17. Set `JAVA_HOME` if needed.
+**Plugin not visible in menus**
+- Ensure the file is `requirements.txt` or `pyproject.toml`
+- Check plugin is enabled in Settings → Plugins

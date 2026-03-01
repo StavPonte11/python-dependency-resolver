@@ -1,17 +1,13 @@
-# Intentional duplicates — should be merged into combined specifiers
-requests>=2.0
+# Duplicates requirements — tests duplicate merging
 requests>=2.28
-requests!=2.30.0
+requests<3.0
 
-# Extras should merge too
-celery[redis]>=5.0
-celery[sqs]>=5.2
-
-# Case variants should normalize and merge
-Django>=4.0
+Django>=4.2
 django<5.0
-DJANGO!=4.1.0
+DJANGO!=4.2.1
 
-# Same exact pin twice — idempotent
+celery[redis]>=5.3
+celery[sqs]>=5.3
+
 click==8.1.7
 click==8.1.7

@@ -1,34 +1,27 @@
-.PHONY: install test lint fmt typecheck build release clean
+.PHONY: install test test-fast lint fmt typecheck build release-test release clean cache-clear
 
-# ── Setup ──────────────────────────────────────────────────────────────────────
 install:
-	pip install -e ".[dev,mcp]"
+	pip install -e ".[dev]"
 
-# ── Quality ────────────────────────────────────────────────────────────────────
 test:
-	pytest
+	python -m pytest
 
 test-fast:
-	pytest --no-cov -q
-
-test-live:
-	pytest tests/test_integration.py -v --live
+	python -m pytest -x --no-header -q
 
 lint:
 	ruff check src/ tests/
-	mypy src/dep_resolver
+	ruff format --check src/ tests/
 
 fmt:
-	ruff format src/ tests/
 	ruff check --fix src/ tests/
+	ruff format src/ tests/
 
 typecheck:
 	mypy src/dep_resolver
 
-# ── Build & Publish ───────────────────────────────────────────────────────────
 build: clean
 	python -m build
-	twine check dist/*
 
 release-test: build
 	twine upload --repository testpypi dist/*
@@ -36,10 +29,10 @@ release-test: build
 release: build
 	twine upload dist/*
 
-# ── Misc ───────────────────────────────────────────────────────────────────────
 clean:
-	rm -rf dist/ build/ src/*.egg-info .mypy_cache .ruff_cache .pytest_cache
+	rm -rf dist/ build/ *.egg-info src/*.egg-info
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+	find . -type f -name "*.pyc" -delete 2>/dev/null || true
 
 cache-clear:
 	dep-resolver cache clear

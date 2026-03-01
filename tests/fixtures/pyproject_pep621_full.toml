@@ -1,66 +1,43 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "full-featured-app"
-version = "2.5.1"
+name = "full-project"
+version = "2.0.0"
 requires-python = ">=3.10"
-description = "A fully featured application"
-
 dependencies = [
-    # Web
-    "Django>=4.2,<5.0",
-    "djangorestframework>=3.14",
-    "whitenoise>=6.5",
-
-    # Database
-    "psycopg2-binary>=2.9",
+    "flask>=2.0,<4.0",
+    "requests>=2.28",
+    "click>=8.0",
     "SQLAlchemy[asyncio]>=2.0",
-
-    # Async
-    "celery[redis]>=5.3",
+    "celery[redis,sqs]>=5.3",
+    "Django>=4.2,<5.0",
+    "pydantic>=2.0",
+    "numpy>=1.24,<2.0",
     "redis>=5.0",
-
-    # Utils
-    "pydantic>=2.4",
-    "click>=8.1",
-    "python-dotenv>=1.0",
-
-    # Platform-conditional
-    "uvloop>=0.19 ; sys_platform != 'win32'",
-    "pywin32>=306  ; sys_platform == 'win32'",
-
-    # Python-version-conditional
-    "tomli>=2.0 ; python_version < '3.11'",
-    "typing-extensions>=4.8 ; python_version < '3.11'",
+    "httpx>=0.25",
+    "cryptography>=42.0",
+    "sentry-sdk[django]>=2.0",
+    "pywin32>=306; sys_platform == 'win32'",
+    "uvloop>=0.19; sys_platform != 'win32'",
+    "tomli>=2.0; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
-    "pytest-asyncio>=0.23",
-    "pytest-cov>=5.0",
-    "black>=24.0",
     "ruff>=0.4",
     "mypy>=1.10",
 ]
 test = [
-    "pytest>=8.0",
-    "faker>=20.0",
-    "factory-boy>=3.3",
+    "pytest-cov>=5.0",
+    "pytest-asyncio>=0.23",
 ]
 docs = [
-    "mkdocs>=1.5",
-    "mkdocs-material>=9.0",
-    "mkdocstrings[python]>=0.24",
+    "sphinx>=7.0",
+    "sphinx-rtd-theme>=2.0",
 ]
 all = [
-    "full-featured-app[dev,test,docs]",
+    "full-project[dev,test,docs]",
 ]
-
-[project.scripts]
-myapp = "myapp.cli:main"
-
-[project.urls]
-Homepage = "https://example.com"

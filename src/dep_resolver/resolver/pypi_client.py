@@ -1,74 +1,51 @@
-"""
-Async PyPI client with aggressive caching and private index support.
+"""httpx-based PyPI JSON API client with caching, retry, and concurrency control."""
 
-Uses PyPI JSON API:
-  GET /pypi/{package}/json              → all versions + latest metadata
-  GET /pypi/{package}/{version}/json    → specific version metadata
-
-Supports:
-- Custom index URLs (Artifactory, devpi, etc.)
-- Persistent disk cache (SQLite via diskcache)
-- Concurrent requests with semaphore
-- Yanked version detection
-- Exponential backoff retry
-"""
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import json
 import logging
-import os
-import re
 import time
 from pathlib import Path
 from typing import Any, Optional
 
 import httpx
+from packaging.version import Version, InvalidVersion
 
 logger = logging.getLogger(__name__)
 
 
-def _default_cache_dir() -> Path:
-    base = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
-    return Path(base) / "dep-resolver"
-
-
 class PyPIClient:
-    """
-    Async client for the PyPI JSON API.
-    Handles caching, retries, private indexes, and concurrency limiting.
-    """
+    """Async PyPI client using httpx with dual-layer caching."""
 
     def __init__(
         self,
         index_url: str = "https://pypi.org",
-        extra_index_urls: Optional[list[str]] = None,
-        cache_dir: Optional[Path] = None,
+        extra_index_urls: list[str] | None = None,
+        cache_dir: Path | None = None,
         cache_ttl_versions: int = 3600,
         cache_ttl_metadata: int = 86400,
         max_concurrent: int = 10,
         timeout: int = 15,
         allow_prereleases: bool = False,
-    ):
+    ) -> None:
         self.index_url = index_url.rstrip("/")
         self.extra_index_urls = [u.rstrip("/") for u in (extra_index_urls or [])]
-        self.cache_dir = cache_dir or _default_cache_dir()
+        self.cache_dir = cache_dir
         self.cache_ttl_versions = cache_ttl_versions
         self.cache_ttl_metadata = cache_ttl_metadata
         self.allow_prereleases = allow_prereleases
+        self.timeout = timeout
         self._semaphore = asyncio.Semaphore(max_concurrent)
-        self._timeout = timeout
+        self._memory_cache: dict[str, tuple[float, Any]] = {}
         self._client: Optional[httpx.AsyncClient] = None
-        self._cache: dict[str, tuple[float, Any]] = {}  # in-memory layer
-        self._disk_cache_dir = self.cache_dir / "pypi"
-        self._disk_cache_dir.mkdir(parents=True, exist_ok=True)
 
     async def __aenter__(self) -> "PyPIClient":
         self._client = httpx.AsyncClient(
-            timeout=self._timeout,
+            timeout=self.timeout,
             follow_redirects=True,
-            headers={"Accept": "application/json", "User-Agent": "dep-resolver/1.0"},
+            headers={"Accept": "application/json"},
         )
         return self
 
@@ -77,178 +54,150 @@ class PyPIClient:
             await self._client.aclose()
             self._client = None
 
-    # ──────────────────────────────────────────────────────────
-    # Public API
-    # ──────────────────────────────────────────────────────────
+    def _disk_cache_path(self, key: str) -> Path | None:
+        if not self.cache_dir:
+            return None
+        cache_subdir = self.cache_dir / "pypi"
+        cache_subdir.mkdir(parents=True, exist_ok=True)
+        filename = hashlib.sha256(key.encode()).hexdigest() + ".json"
+        return cache_subdir / filename
+
+    def _get_cache(self, key: str, ttl: int) -> Any | None:
+        now = time.time()
+        # Memory cache
+        if key in self._memory_cache:
+            ts, data = self._memory_cache[key]
+            if now - ts < ttl:
+                return data
+
+        # Disk cache
+        disk_path = self._disk_cache_path(key)
+        if disk_path and disk_path.exists():
+            try:
+                raw = json.loads(disk_path.read_text(encoding="utf-8"))
+                if now - raw["ts"] < ttl:
+                    self._memory_cache[key] = (raw["ts"], raw["data"])
+                    return raw["data"]
+            except Exception:
+                pass
+        return None
+
+    def _set_cache(self, key: str, data: Any) -> None:
+        now = time.time()
+        self._memory_cache[key] = (now, data)
+        disk_path = self._disk_cache_path(key)
+        if disk_path:
+            try:
+                disk_path.write_text(
+                    json.dumps({"ts": now, "data": data}),
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
+
+    async def _fetch_json(self, url: str) -> dict | None:
+        """Fetch JSON with retry and semaphore."""
+        if not self._client:
+            return None
+
+        async with self._semaphore:
+            delay = 1.0
+            for attempt in range(3):
+                try:
+                    resp = await self._client.get(url)
+                    if resp.status_code == 404:
+                        return None
+                    if resp.status_code == 429:
+                        await asyncio.sleep(delay)
+                        delay *= 2
+                        continue
+                    resp.raise_for_status()
+                    return resp.json()
+                except (httpx.TimeoutException, httpx.HTTPStatusError):
+                    if attempt < 2:
+                        await asyncio.sleep(delay)
+                        delay *= 2
+                    else:
+                        return None
+                except Exception:
+                    return None
+        return None
+
+    async def _fetch_from_indexes(self, path: str) -> dict | None:
+        """Try each index in order, return first successful response."""
+        urls = [f"{self.index_url}{path}"]
+        for extra in self.extra_index_urls:
+            urls.append(f"{extra}{path}")
+
+        for url in urls:
+            result = await self._fetch_json(url)
+            if result is not None:
+                return result
+        return None
 
     async def get_available_versions(self, package: str) -> list[str]:
+        """Return versions of a package, sorted newest-first.
+
+        Filters out yanked versions and pre-releases (unless allow_prereleases).
         """
-        Return all non-yanked versions of *package* sorted descending (newest first).
-        Pre-releases are included only if allow_prereleases is True.
-        """
-        data = await self._fetch_package_json(package)
-        if data is None:
+        cache_key = f"pkg:{package.lower()}"
+        cached = self._get_cache(cache_key, self.cache_ttl_versions)
+        if cached is not None:
+            return cached
+
+        data = await self._fetch_from_indexes(f"/pypi/{package}/json")
+        if not data:
             return []
 
-        from packaging.version import Version, InvalidVersion
-
-        versions: list[Version] = []
-        releases = data.get("releases", {}) or data.get("versions", {})
-
+        releases = data.get("releases", {})
+        versions: list[str] = []
         for ver_str, files in releases.items():
+            # Skip if all files are yanked
+            if files and all(f.get("yanked", False) for f in files):
+                continue
+
             try:
                 v = Version(ver_str)
             except InvalidVersion:
                 continue
 
-            # Skip if all files are yanked
-            if files and all(f.get("yanked", False) for f in files):
-                logger.debug("Skipping yanked version %s==%s", package, ver_str)
-                continue
-
+            # Filter pre-releases
             if v.is_prerelease and not self.allow_prereleases:
                 continue
-            versions.append(v)
 
-        versions.sort(reverse=True)
-        return [str(v) for v in versions]
+            versions.append(ver_str)
 
-    async def get_version_metadata(self, package: str, version: str) -> Optional[dict[str, Any]]:
-        """
-        Return the metadata dict for a specific package version.
-        Returns None if version not found.
-        """
-        data = await self._fetch_version_json(package, version)
-        if data is None:
-            return None
-        return data.get("info", {})
+        # Sort newest-first
+        versions.sort(key=lambda x: Version(x), reverse=True)
+        self._set_cache(cache_key, versions)
+        return versions
 
     async def get_dependencies(
         self, package: str, version: str
-    ) -> tuple[list[str], Optional[str]]:
-        """
-        Return (requires_dist, requires_python) for a specific version.
-        requires_dist is a list of PEP 508 dependency strings.
-        """
+    ) -> tuple[list[str], str | None]:
+        """Return (requires_dist, requires_python) for a specific version."""
         meta = await self.get_version_metadata(package, version)
-        if meta is None:
+        if not meta:
             return [], None
-        requires_dist = meta.get("requires_dist") or []
-        requires_python = meta.get("requires_python")
+
+        info = meta
+        requires_dist = info.get("requires_dist") or []
+        requires_python = info.get("requires_python")
         return requires_dist, requires_python
 
-    # ──────────────────────────────────────────────────────────
-    # Internal fetch + cache helpers
-    # ──────────────────────────────────────────────────────────
-
-    async def _fetch_package_json(self, package: str) -> Optional[dict[str, Any]]:
-        """Fetch /pypi/{package}/json with caching across all configured indexes."""
-        cache_key = f"pkg:{package}:pre={int(self.allow_prereleases)}"
-        cached = self._read_cache(cache_key, self.cache_ttl_versions)
-        if cached is not None:
-            return cached
-
-        # Try primary index, then extras
-        for base_url in [self.index_url] + self.extra_index_urls:
-            url = f"{base_url}/pypi/{package}/json"
-            data = await self._get_json(url)
-            if data is not None:
-                self._write_cache(cache_key, data)
-                return data
-
-        logger.warning("Package '%s' not found on any configured index.", package)
-        return None
-
-    async def _fetch_version_json(
+    async def get_version_metadata(
         self, package: str, version: str
-    ) -> Optional[dict[str, Any]]:
-        """Fetch /pypi/{package}/{version}/json — immutable, long TTL."""
-        cache_key = f"ver:{package}:{version}"
-        cached = self._read_cache(cache_key, self.cache_ttl_metadata)
+    ) -> dict | None:
+        """Return the PyPI JSON API 'info' block for package==version."""
+        cache_key = f"ver:{package.lower()}:{version}"
+        cached = self._get_cache(cache_key, self.cache_ttl_metadata)
         if cached is not None:
             return cached
 
-        for base_url in [self.index_url] + self.extra_index_urls:
-            url = f"{base_url}/pypi/{package}/{version}/json"
-            data = await self._get_json(url)
-            if data is not None:
-                self._write_cache(cache_key, data)
-                return data
-
-        return None
-
-    async def _get_json(self, url: str, retries: int = 3) -> Optional[dict[str, Any]]:
-        """HTTP GET with semaphore, retry and exponential backoff."""
-        assert self._client is not None, "Use PyPIClient as async context manager"
-        async with self._semaphore:
-            delay = 1.0
-            for attempt in range(retries):
-                try:
-                    resp = await self._client.get(url)
-                    if resp.status_code == 200:
-                        return resp.json()
-                    elif resp.status_code == 404:
-                        return None
-                    elif resp.status_code == 429:
-                        logger.warning("Rate limited by PyPI, waiting %.1fs", delay)
-                        await asyncio.sleep(delay)
-                        delay *= 2
-                    else:
-                        logger.warning("HTTP %s for %s", resp.status_code, url)
-                        return None
-                except httpx.TimeoutException:
-                    logger.warning("Timeout fetching %s (attempt %d)", url, attempt + 1)
-                    if attempt < retries - 1:
-                        await asyncio.sleep(delay)
-                        delay *= 2
-                except httpx.RequestError as e:
-                    logger.warning("Request error for %s: %s", url, e)
-                    return None
+        data = await self._fetch_from_indexes(f"/pypi/{package}/{version}/json")
+        if not data:
             return None
 
-    # ──────────────────────────────────────────────────────────
-    # Disk cache (simple JSON files)
-    # ──────────────────────────────────────────────────────────
-
-    def _cache_path(self, key: str) -> Path:
-        safe = hashlib.sha256(key.encode()).hexdigest()
-        return self._disk_cache_dir / f"{safe}.json"
-
-    def _read_cache(self, key: str, ttl: int) -> Optional[Any]:
-        # Memory cache first
-        if key in self._cache:
-            ts, data = self._cache[key]
-            if time.time() - ts < ttl:
-                return data
-            del self._cache[key]
-
-        # Disk cache
-        path = self._cache_path(key)
-        if path.exists():
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-                if time.time() - payload["ts"] < ttl:
-                    self._cache[key] = (payload["ts"], payload["data"])
-                    return payload["data"]
-            except (json.JSONDecodeError, KeyError):
-                path.unlink(missing_ok=True)
-        return None
-
-    def _write_cache(self, key: str, data: Any) -> None:
-        ts = time.time()
-        self._cache[key] = (ts, data)
-        path = self._cache_path(key)
-        try:
-            path.write_text(
-                json.dumps({"ts": ts, "data": data}),
-                encoding="utf-8",
-            )
-        except OSError as e:
-            logger.debug("Could not write cache for %s: %s", key, e)
-
-    def clear_cache(self) -> None:
-        """Wipe all cached data."""
-        self._cache.clear()
-        for f in self._disk_cache_dir.glob("*.json"):
-            f.unlink(missing_ok=True)
-        logger.info("Cache cleared at %s", self._disk_cache_dir)
+        info = data.get("info", {})
+        self._set_cache(cache_key, info)
+        return info

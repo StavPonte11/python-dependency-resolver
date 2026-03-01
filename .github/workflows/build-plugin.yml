@@ -1,0 +1,31 @@
+name: Build and publish plugin artifact
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [ main ]
+
+jobs:
+  build_plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build plugin (Gradle)
+        uses: gradle/gradle-build-action@v2
+        with:
+          arguments: buildPlugin
+          working-directory: plugin
+
+      - name: Upload plugin artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dep-resolver-plugin
+          path: plugin/build/distributions/**

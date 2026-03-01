@@ -2,23 +2,15 @@
 requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
-# ─────────────────────────────────────────────
-# Core metadata
-# ─────────────────────────────────────────────
 [project]
 name = "dep-resolver"
 version = "1.0.0"
-description = "Python dependency resolver — finds the most advanced compatible versions from requirements.txt or pyproject.toml"
+description = "Python dependency resolver — finds the highest compatible versions from requirements.txt or pyproject.toml"
 requires-python = ">=3.10"
 license = {file = "LICENSE"}
 readme = {file = "README.md", content-type = "text/markdown"}
-authors = [
-    {name = "dep-resolver contributors"},
-]
-keywords = [
-    "dependencies", "resolver", "pypi", "packaging",
-    "requirements", "poetry", "pep621", "pip",
-]
+authors = [{name = "dep-resolver contributors"}]
+keywords = ["dependencies", "resolver", "pypi", "packaging", "requirements", "poetry", "pep621"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -34,7 +26,6 @@ classifiers = [
     "Topic :: System :: Software Distribution",
     "Typing :: Typed",
 ]
-
 dependencies = [
     "click>=8.0",
     "httpx>=0.27",
@@ -43,76 +34,50 @@ dependencies = [
     "tomli>=2.0; python_version < '3.11'",
 ]
 
-[project.urls]
-Homepage        = "https://github.com/your-org/dep-resolver"
-Documentation   = "https://github.com/your-org/dep-resolver#readme"
-Repository      = "https://github.com/your-org/dep-resolver.git"
-"Bug Tracker"   = "https://github.com/your-org/dep-resolver/issues"
-Changelog       = "https://github.com/your-org/dep-resolver/blob/main/CHANGELOG.md"
-
-# ─────────────────────────────────────────────
-# Optional dependency groups
-# ─────────────────────────────────────────────
 [project.optional-dependencies]
-mcp = [
-    "mcp>=1.0",
-]
-dev = [
-    "pytest>=8.0",
-    "pytest-asyncio>=0.23",
-    "respx>=0.21",
-    "pytest-cov>=5.0",
-    "ruff>=0.4",
-    "mypy>=1.10",
-    "build>=1.2",
-    "twine>=5.0",
-]
-all = [
-    "dep-resolver[mcp,dev]",
-]
+mcp = ["mcp>=1.0"]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "respx>=0.21", "pytest-cov>=5.0",
+       "ruff>=0.4", "mypy>=1.10", "build>=1.2", "twine>=5.0"]
+all = ["dep-resolver[mcp,dev]"]
 
-# ─────────────────────────────────────────────
-# Entry points
-# ─────────────────────────────────────────────
 [project.scripts]
-dep-resolver     = "dep_resolver.cli:main"
+dep-resolver = "dep_resolver.cli:main"
 dep-resolver-mcp = "dep_resolver.mcp_server:serve"
 
-# ─────────────────────────────────────────────
-# Package discovery
-# ─────────────────────────────────────────────
+[project.urls]
+Homepage = "https://github.com/your-org/dep-resolver"
+Repository = "https://github.com/your-org/dep-resolver.git"
+"Bug Tracker" = "https://github.com/your-org/dep-resolver/issues"
+Changelog = "https://github.com/your-org/dep-resolver/blob/main/CHANGELOG.md"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-dep_resolver = ["py.typed"]   # PEP 561 marker
+dep_resolver = ["py.typed"]
 
-# ─────────────────────────────────────────────
-# Tool config
-# ─────────────────────────────────────────────
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths    = ["tests"]
-addopts      = "-v --tb=short --cov=dep_resolver --cov-report=term-missing"
+testpaths = ["tests"]
+addopts = "-v --tb=short --cov=dep_resolver --cov-report=term-missing"
 
 [tool.coverage.run]
 source = ["src/dep_resolver"]
-omit   = ["*/tests/*", "*/__pycache__/*"]
-
-[tool.coverage.report]
-show_missing = true
-skip_covered = false
 
 [tool.ruff]
-line-length    = 100
+line-length = 100
 target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
-ignore = ["E501"]
 
 [tool.mypy]
-python_version         = "3.10"
-strict                 = true
+python_version = "3.10"
+strict = true
 ignore_missing_imports = true
-files                  = ["src/dep_resolver"]
+files = ["src/dep_resolver"]
+
+[dependency-groups]
+dev = [
+    "pytest-cov>=7.0.0",
+]

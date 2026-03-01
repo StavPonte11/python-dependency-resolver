@@ -1,62 +1,41 @@
 <idea-plugin>
-    <id>com.depresolveridea.depresolveridea</id>
+    <id>com.depresolveridea</id>
     <name>Dep Resolver</name>
-    <vendor email="support@depresolveridea.com" url="https://github.com/your-org/dep-resolver">
-        Dep Resolver
-    </vendor>
+    <version>1.0.0</version>
+    <vendor>dep-resolver contributors</vendor>
 
     <description><![CDATA[
-        <b>Dep Resolver</b> — Resolve Python dependencies to the most advanced compatible versions.<br><br>
-        <ul>
-            <li>Right-click <code>requirements.txt</code> or <code>pyproject.toml</code> → <b>Resolve Dependencies</b></li>
-            <li>Shows a diff of original constraints vs resolved pins</li>
-            <li>Supports Poetry, PEP 621, private indexes, and pre-releases</li>
-            <li>Updates files in-place or saves a new pinned requirements file</li>
-        </ul>
+    Resolve Python dependencies from requirements.txt or pyproject.toml files.
+    Finds the highest compatible pinned versions of every dependency, including transitive dependencies.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
-    <depends>com.intellij.modules.python</depends>
 
     <extensions defaultExtensionNs="com.intellij">
-        <!-- Settings page -->
+        <applicationService
+            serviceImplementation="com.depresolveridea.settings.DepResolverSettings"/>
         <applicationConfigurable
             parentId="tools"
             instance="com.depresolveridea.settings.DepResolverConfigurable"
             id="com.depresolveridea.settings"
             displayName="Dep Resolver"/>
-
-        <!-- Persistent settings store -->
-        <applicationService
-            serviceImplementation="com.depresolveridea.settings.DepResolverSettings"/>
-
-        <!-- Notification group -->
         <notificationGroup
             id="DepResolver"
             displayType="BALLOON"
-            key="notification.group.name"/>
+            toolWindowId="Run"/>
     </extensions>
 
     <actions>
-        <!-- Right-click context menu action on requirements.txt / pyproject.toml -->
-        <action
-            id="com.depresolveridea.actions.ResolveAction"
-            class="com.depresolveridea.actions.ResolveAction"
-            text="Resolve Dependencies"
-            description="Resolve Python dependencies to the most advanced compatible versions"
-            icon="/icons/resolve.svg">
+        <action id="com.depresolveridea.ResolveAction"
+                class="com.depresolveridea.actions.ResolveAction"
+                text="Resolve Dependencies"
+                description="Resolve Python dependencies using dep-resolver"
+                icon="AllIcons.Actions.Execute">
             <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
-        </action>
-
-        <!-- Tools menu entry -->
-        <action
-            id="com.depresolveridea.actions.ResolveActiveFileAction"
-            class="com.depresolveridea.actions.ResolveActiveFileAction"
-            text="Resolve Dependencies (Active File)"
-            description="Resolve dependencies in the currently open file">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
-            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt shift R"/>
+            <keyboard-shortcut keymap="$default"
+                               first-keystroke="ctrl alt shift R"/>
         </action>
     </actions>
 </idea-plugin>

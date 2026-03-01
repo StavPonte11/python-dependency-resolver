@@ -1,4 +1,6 @@
+# Nested includes main — references base/core.txt and base/db.txt
 -r base/core.txt
 -r base/db.txt
-django>=4.2
-gunicorn>=20.0
+flask>=3.0
+requests>=2.31
+pydantic>=2.7

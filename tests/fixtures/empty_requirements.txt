@@ -1,0 +1,6 @@
+# Empty requirements.txt — only comments and blank lines
+
+# This file has no packages
+
+# Just comments
+

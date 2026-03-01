@@ -1,140 +1,45 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-  dep-resolver External Tools configuration for PyCharm.
-
-  HOW TO IMPORT:
-  1. Copy this file to:
-       macOS/Linux:  ~/.config/JetBrains/PyCharm<version>/tools/DepResolver.xml
-       Windows:      %APPDATA%\JetBrains\PyCharm<version>\tools\DepResolver.xml
-  2. Restart PyCharm
-  3. Go to Settings → Tools → External Tools → DepResolver
-
-  Or import via: Settings → Tools → External Tools → (gear icon) → Import
-
-  KEYBOARD SHORTCUT:
-  After import, bind shortcuts via:
-  Settings → Keymap → External Tools → DepResolver
--->
-<toolSet name="DepResolver">
-
-  <!-- ── Resolve current file → JSON output in Run window ── -->
-  <tool
-    name="Resolve (JSON)"
-    description="Resolve dependencies in the current file and show JSON output"
-    showInMainMenu="true"
-    showInEditor="true"
-    showInProject="true"
-    showInSearchPopup="true"
-    disabled="false"
-    useConsole="true"
-    showConsoleOnStdOut="true"
-    showConsoleOnStdErr="true"
-    synchronizeAfterRun="true">
+<toolSet name="Dep Resolver">
+  <tool name="Resolve (Diff)" showInMainMenu="true" showInEditor="true" showInProject="true" showInSearchPopup="false" disabled="false" useConsole="true" showConsoleOnStdErr="true" showConsoleOnStdOut="true" synchronizeAfterRun="false">
     <exec>
-      <option name="COMMAND" value="dep-resolver" />
-      <option name="PARAMETERS" value="resolve $FilePath$ --format json --python $PyInterpreterDirectory$/python" />
+      <option name="COMMAND" value="$PyInterpreterDirectory$/dep-resolver" />
+      <option name="PARAMETERS" value="resolve &quot;$FilePath$&quot; --format diff" />
       <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />
     </exec>
   </tool>
-
-  <!-- ── Resolve and write pinned requirements.txt ── -->
-  <tool
-    name="Resolve → requirements.txt"
-    description="Resolve and save as pinned requirements.txt"
-    showInMainMenu="true"
-    showInEditor="true"
-    showInProject="true"
-    showInSearchPopup="true"
-    disabled="false"
-    useConsole="true"
-    showConsoleOnStdOut="true"
-    showConsoleOnStdErr="true"
-    synchronizeAfterRun="true">
+  <tool name="Resolve (txt)" showInMainMenu="true" showInEditor="true" showInProject="true" showInSearchPopup="false" disabled="false" useConsole="true" showConsoleOnStdErr="true" showConsoleOnStdOut="true" synchronizeAfterRun="true">
     <exec>
-      <option name="COMMAND" value="dep-resolver" />
-      <option name="PARAMETERS" value="resolve $FilePath$ --format txt --output $FileDir$/requirements.pinned.txt" />
+      <option name="COMMAND" value="$PyInterpreterDirectory$/dep-resolver" />
+      <option name="PARAMETERS" value="resolve &quot;$FilePath$&quot; --format txt --output &quot;$FileDir$/requirements.lock.txt&quot;" />
       <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />
     </exec>
   </tool>
-
-  <!-- ── Resolve with diff output ── -->
-  <tool
-    name="Resolve (Diff)"
-    description="Resolve and show diff between original constraints and resolved pins"
-    showInMainMenu="false"
-    showInEditor="true"
-    showInProject="true"
-    showInSearchPopup="false"
-    disabled="false"
-    useConsole="true"
-    showConsoleOnStdOut="true"
-    showConsoleOnStdErr="true"
-    synchronizeAfterRun="false">
+  <tool name="Resolve (JSON)" showInMainMenu="true" showInEditor="true" showInProject="true" showInSearchPopup="false" disabled="false" useConsole="true" showConsoleOnStdErr="true" showConsoleOnStdOut="true" synchronizeAfterRun="false">
     <exec>
-      <option name="COMMAND" value="dep-resolver" />
-      <option name="PARAMETERS" value="resolve $FilePath$ --format diff" />
+      <option name="COMMAND" value="$PyInterpreterDirectory$/dep-resolver" />
+      <option name="PARAMETERS" value="resolve &quot;$FilePath$&quot; --format json" />
       <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />
     </exec>
   </tool>
-
-  <!-- ── Update pyproject.toml in-place ── -->
-  <tool
-    name="Resolve + Update pyproject.toml"
-    description="Resolve and update version pins in pyproject.toml in-place"
-    showInMainMenu="false"
-    showInEditor="true"
-    showInProject="true"
-    showInSearchPopup="false"
-    disabled="false"
-    useConsole="true"
-    showConsoleOnStdOut="false"
-    showConsoleOnStdErr="true"
-    synchronizeAfterRun="true">
+  <tool name="Resolve + Update In-Place" showInMainMenu="true" showInEditor="true" showInProject="true" showInSearchPopup="false" disabled="false" useConsole="true" showConsoleOnStdErr="true" showConsoleOnStdOut="true" synchronizeAfterRun="true">
     <exec>
-      <option name="COMMAND" value="dep-resolver" />
-      <option name="PARAMETERS" value="resolve $FilePath$ --update-inplace" />
+      <option name="COMMAND" value="$PyInterpreterDirectory$/dep-resolver" />
+      <option name="PARAMETERS" value="resolve &quot;$FilePath$&quot; --update-inplace" />
       <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />
     </exec>
   </tool>
-
-  <!-- ── Pre-releases mode ── -->
-  <tool
-    name="Resolve (include pre-releases)"
-    description="Resolve including pre-release versions"
-    showInMainMenu="false"
-    showInEditor="true"
-    showInProject="true"
-    showInSearchPopup="false"
-    disabled="false"
-    useConsole="true"
-    showConsoleOnStdOut="true"
-    showConsoleOnStdErr="true"
-    synchronizeAfterRun="false">
+  <tool name="Resolve (Pre-releases)" showInMainMenu="true" showInEditor="true" showInProject="true" showInSearchPopup="false" disabled="false" useConsole="true" showConsoleOnStdErr="true" showConsoleOnStdOut="true" synchronizeAfterRun="false">
     <exec>
-      <option name="COMMAND" value="dep-resolver" />
-      <option name="PARAMETERS" value="resolve $FilePath$ --pre --format diff" />
+      <option name="COMMAND" value="$PyInterpreterDirectory$/dep-resolver" />
+      <option name="PARAMETERS" value="resolve &quot;$FilePath$&quot; --pre --format diff" />
       <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />
     </exec>
   </tool>
-
-  <!-- ── Cache management ── -->
-  <tool
-    name="Clear dep-resolver cache"
-    description="Clear the local PyPI metadata cache"
-    showInMainMenu="false"
-    showInEditor="false"
-    showInProject="false"
-    showInSearchPopup="false"
-    disabled="false"
-    useConsole="true"
-    showConsoleOnStdOut="true"
-    showConsoleOnStdErr="true"
-    synchronizeAfterRun="false">
+  <tool name="Cache Clear" showInMainMenu="true" showInEditor="false" showInProject="false" showInSearchPopup="false" disabled="false" useConsole="true" showConsoleOnStdErr="true" showConsoleOnStdOut="true" synchronizeAfterRun="false">
     <exec>
-      <option name="COMMAND" value="dep-resolver" />
+      <option name="COMMAND" value="$PyInterpreterDirectory$/dep-resolver" />
       <option name="PARAMETERS" value="cache clear" />
       <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />
     </exec>
   </tool>
-
 </toolSet>
