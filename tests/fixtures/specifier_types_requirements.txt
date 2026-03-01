@@ -1,0 +1,3 @@
+pkg-eq==1.2.3
+pkg-range>=1.0,<2.0
+pkg-complex>=1.0,!=1.5,<3

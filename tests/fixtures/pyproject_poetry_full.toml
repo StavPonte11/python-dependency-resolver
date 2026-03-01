@@ -1,0 +1,62 @@
+[tool.poetry]
+name = "poetry-full-app"
+version = "3.1.0"
+description = "Full-featured Poetry project"
+
+[tool.poetry.dependencies]
+python = "^3.10"
+
+# Caret constraints
+requests = "^2.28"
+Flask = "^3.0"
+
+# Tilde constraints
+click = "~8.1"
+rich = "~13.5"
+
+# Exact pin
+certifi = "==2023.11.17"
+
+# Wildcard
+packaging = ">=23.0"
+
+# Star — any version
+six = "*"
+
+# Table form with extras
+celery = {version = "^5.3", extras = ["redis", "sqs"]}
+uvicorn = {version = "^0.24", extras = ["standard"]}
+sqlalchemy = {version = "^2.0", extras = ["asyncio"]}
+
+# Table form with python marker
+tomli = {version = "^2.0", python = "<3.11"}
+typing-extensions = {version = "^4.8", python = "<3.11"}
+
+# Table form with markers string
+pywin32 = {version = "^306", markers = "sys_platform == 'win32'"}
+uvloop = {version = "^0.19", markers = "sys_platform != 'win32'"}
+
+# Git dependency
+# starlette-dev = {git = "https://github.com/encode/starlette.git", branch = "master"}
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0"
+pytest-asyncio = "^0.23"
+pytest-cov = "^5.0"
+black = "^24.0"
+ruff = "^0.4"
+mypy = "^1.10"
+respx = "^0.21"
+
+[tool.poetry.group.test.dependencies]
+pytest = "^8.0"
+faker = "^20.0"
+factory-boy = "^3.3"
+
+[tool.poetry.group.docs.dependencies]
+mkdocs = "^1.5"
+mkdocs-material = "^9.0"
+
+# Legacy dev-dependencies format
+[tool.poetry.dev-dependencies]
+ipython = "^8.0"

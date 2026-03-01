@@ -1,0 +1,51 @@
+# ── Continuation lines ────────────────────────────────────────────────────────
+requests[security,socks] \
+    >=2.28.0, \
+    !=2.29.0
+
+# ── Compatible release operator ───────────────────────────────────────────────
+Flask~=2.3.0
+Werkzeug~=3.0
+Jinja2~=3.1
+
+# ── Exclusion constraints ─────────────────────────────────────────────────────
+urllib3>=1.26,!=2.0.0,!=2.0.1,!=2.0.2,<3
+charset-normalizer>=2.0,!=2.1.0
+
+# ── Extras with multiple items ────────────────────────────────────────────────
+uvicorn[standard]>=0.24
+boto3[crt]>=1.28
+paramiko[invoke,ed25519]>=3.3
+
+# ── Long inline marker ────────────────────────────────────────────────────────
+cffi>=1.15.0 ; platform_python_implementation == "CPython" and sys_platform != "win32"
+
+# ── Combined version + python_version marker ─────────────────────────────────
+importlib-resources>=6.0 ; python_version < "3.9"
+importlib-metadata>=6.0  ; python_version < "3.10"
+
+# ── Exact pin ─────────────────────────────────────────────────────────────────
+certifi==2023.11.17
+
+# ── Upper-bound only ──────────────────────────────────────────────────────────
+Pillow<11.0
+
+# ── Lower-bound only ──────────────────────────────────────────────────────────
+six>=1.16
+
+# ── Name normalisation variants ───────────────────────────────────────────────
+Py_YAML>=6.0
+google-auth>=2.23
+google_cloud_storage>=2.12
+
+# ── Empty lines and comments should be ignored ────────────────────────────────
+
+
+   # indented comment
+
+
+# ── URL dep ───────────────────────────────────────────────────────────────────
+https://example.com/packages/mypackage-1.0.tar.gz
+
+# ── Editable install ─────────────────────────────────────────────────────────
+-e git+https://github.com/org/mylib.git#egg=mylib

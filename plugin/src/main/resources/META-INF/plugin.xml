@@ -1,0 +1,62 @@
+<idea-plugin>
+    <id>com.depresolveridea.depresolveridea</id>
+    <name>Dep Resolver</name>
+    <vendor email="support@depresolveridea.com" url="https://github.com/your-org/dep-resolver">
+        Dep Resolver
+    </vendor>
+
+    <description><![CDATA[
+        <b>Dep Resolver</b> — Resolve Python dependencies to the most advanced compatible versions.<br><br>
+        <ul>
+            <li>Right-click <code>requirements.txt</code> or <code>pyproject.toml</code> → <b>Resolve Dependencies</b></li>
+            <li>Shows a diff of original constraints vs resolved pins</li>
+            <li>Supports Poetry, PEP 621, private indexes, and pre-releases</li>
+            <li>Updates files in-place or saves a new pinned requirements file</li>
+        </ul>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.python</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- Settings page -->
+        <applicationConfigurable
+            parentId="tools"
+            instance="com.depresolveridea.settings.DepResolverConfigurable"
+            id="com.depresolveridea.settings"
+            displayName="Dep Resolver"/>
+
+        <!-- Persistent settings store -->
+        <applicationService
+            serviceImplementation="com.depresolveridea.settings.DepResolverSettings"/>
+
+        <!-- Notification group -->
+        <notificationGroup
+            id="DepResolver"
+            displayType="BALLOON"
+            key="notification.group.name"/>
+    </extensions>
+
+    <actions>
+        <!-- Right-click context menu action on requirements.txt / pyproject.toml -->
+        <action
+            id="com.depresolveridea.actions.ResolveAction"
+            class="com.depresolveridea.actions.ResolveAction"
+            text="Resolve Dependencies"
+            description="Resolve Python dependencies to the most advanced compatible versions"
+            icon="/icons/resolve.svg">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+
+        <!-- Tools menu entry -->
+        <action
+            id="com.depresolveridea.actions.ResolveActiveFileAction"
+            class="com.depresolveridea.actions.ResolveActiveFileAction"
+            text="Resolve Dependencies (Active File)"
+            description="Resolve dependencies in the currently open file">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt shift R"/>
+        </action>
+    </actions>
+</idea-plugin>

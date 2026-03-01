@@ -1,0 +1,17 @@
+# Intentional duplicates — should be merged into combined specifiers
+requests>=2.0
+requests>=2.28
+requests!=2.30.0
+
+# Extras should merge too
+celery[redis]>=5.0
+celery[sqs]>=5.2
+
+# Case variants should normalize and merge
+Django>=4.0
+django<5.0
+DJANGO!=4.1.0
+
+# Same exact pin twice — idempotent
+click==8.1.7
+click==8.1.7

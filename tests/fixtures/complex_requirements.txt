@@ -1,0 +1,59 @@
+# ── Web framework stack ───────────────────────────────────────────────────────
+Django>=4.2,<5.0
+djangorestframework>=3.14
+django-cors-headers>=4.0
+whitenoise>=6.5
+
+# ── Database ──────────────────────────────────────────────────────────────────
+psycopg2-binary>=2.9
+SQLAlchemy[asyncio]>=2.0,<3.0
+alembic>=1.12
+
+# ── Async / task queue ────────────────────────────────────────────────────────
+celery[redis,sqs]>=5.3
+kombu>=5.3
+redis>=5.0
+
+# ── HTTP clients ──────────────────────────────────────────────────────────────
+requests>=2.31
+httpx[http2]>=0.27
+aiohttp>=3.9
+
+# ── Data / ML ─────────────────────────────────────────────────────────────────
+numpy>=1.24,<2.0
+pandas>=2.0
+scikit-learn>=1.3
+scipy>=1.11
+
+# ── Auth / crypto ─────────────────────────────────────────────────────────────
+cryptography>=41.0
+PyJWT>=2.8
+bcrypt>=4.0
+
+# ── Config / env ──────────────────────────────────────────────────────────────
+python-dotenv>=1.0
+pydantic>=2.4
+pydantic-settings>=2.0
+
+# ── Observability ─────────────────────────────────────────────────────────────
+sentry-sdk[django]>=1.39
+opentelemetry-api>=1.21
+opentelemetry-sdk>=1.21
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+click>=8.1
+rich>=13.0
+tenacity>=8.2
+python-dateutil>=2.8
+pytz>=2023.3
+
+# ── Platform-conditional ──────────────────────────────────────────────────────
+pywin32>=306       ; sys_platform == "win32"
+uvloop>=0.19       ; sys_platform != "win32"
+
+# ── Python-version-conditional ────────────────────────────────────────────────
+typing-extensions>=4.8   ; python_version < "3.11"
+tomli>=2.0               ; python_version < "3.11"
+
+# ── VCS deps (passthrough) ────────────────────────────────────────────────────
+git+https://github.com/encode/starlette.git@master#egg=starlette-dev

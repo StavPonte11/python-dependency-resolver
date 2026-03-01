@@ -1,0 +1,15 @@
+{
+  "_comment": "MCP server configuration for dep-resolver.",
+  "_comment2": "Add this block to your claude_desktop_config.json or IDE MCP config.",
+
+  "mcpServers": {
+    "dep-resolver": {
+      "command": "dep-resolver-mcp",
+      "args": [],
+      "env": {
+        "DEP_RESOLVER_INDEX_URL": "https://pypi.org",
+        "DEP_RESOLVER_CACHE_DIR": ""
+      }
+    }
+  }
+}

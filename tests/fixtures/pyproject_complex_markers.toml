@@ -1,0 +1,30 @@
+[project]
+name = "markers-app"
+version = "1.0.0"
+requires-python = ">=3.9"
+description = "Tests complex environment markers"
+
+dependencies = [
+    # Platform-specific
+    "pywin32>=306 ; sys_platform == 'win32'",
+    "uvloop>=0.19 ; sys_platform != 'win32'",
+    "AppKit>=0.3  ; sys_platform == 'darwin'",
+
+    # Python version
+    "tomli>=2.0          ; python_version < '3.11'",
+    "typing-extensions>=4.8 ; python_version < '3.11'",
+    "exceptiongroup>=1.0 ; python_version < '3.11'",
+
+    # Combined AND
+    "cffi>=1.15 ; platform_python_implementation == 'CPython' and sys_platform != 'win32'",
+
+    # Combined OR (PEP 508)
+    "colorama>=0.4 ; sys_platform == 'win32' or sys_platform == 'cygwin'",
+
+    # Implementation
+    "greenlet>=3.0 ; platform_python_implementation == 'CPython'",
+
+    # Always included
+    "requests>=2.28",
+    "click>=8.1",
+]
